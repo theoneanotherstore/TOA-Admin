@@ -65,19 +65,18 @@
   <h3>Payment attempts</h3>${attempts.map(e=>`<p>${esc(e.type.replace(/_/g," "))} · ${fdt(e.at)}</p>`).join("")||'<p class="mut">None.</p>'}${c.razorpay_order_id?`<p class="mut">Razorpay order ${esc(c.razorpay_order_id)}</p>`:""}
   ${history("email")}${history("whatsapp")}
   <h3>Activity</h3>${d.events.map(e=>`<p><span class="mut">${fdt(e.at)}</span> ${esc(e.type.replace(/_/g," "))}</p>`).join("")}
-  <h3>Follow-up message</h3><p class="mut">Edit if you like, then choose how to send. WhatsApp and your mail app open with this message ready; you press send there.</p>
+  <h3>Follow-up message</h3><p class="mut">Edit if you like, then press Follow up on WhatsApp. WhatsApp opens with this message ready; you press send there.</p>
   <textarea id="fu-msg" rows="8" maxlength="4000" style="width:100%">${esc(msg)}</textarea>
-  <div class="row" style="margin-top:12px"><button class="pri" data-a="followup_whatsapp" ${can("whatsapp")?"":"disabled"}>Follow up on WhatsApp</button><button class="pri" data-a="followup_email" ${can("email")?"":"disabled"}>Follow up by email</button><button data-a="copy">Copy message</button><button data-a="link" ${c.payment_status=="paid"||["expired","cancelled"].includes(c.status)?"disabled":""}>Copy cart link</button><button data-a="cancel" ${d.jobs.some(j=>j.status=="pending")?"":"disabled"}>Cancel pending reminders</button><button class="dng" data-a="dnc" ${c.status=="opted_out"?"disabled":""}>Do not contact</button></div>`;
+  <div class="row" style="margin-top:12px"><button class="pri" data-a="followup_whatsapp" ${can("whatsapp")?"":"disabled"}>Follow up on WhatsApp</button><button data-a="copy">Copy message</button><button data-a="link" ${c.payment_status=="paid"||["expired","cancelled"].includes(c.status)?"disabled":""}>Copy cart link</button><button data-a="cancel" ${d.jobs.some(j=>j.status=="pending")?"":"disabled"}>Cancel pending reminders</button><button class="dng" data-a="dnc" ${c.status=="opted_out"?"disabled":""}>Do not contact</button></div>`;
   $("x").onclick=()=>dg.close();
   const ASK={cancel:"Cancel all pending reminders for this checkout?",dnc:"Never contact this customer again for cart reminders, by email or WhatsApp?"};
   const text=()=>($("fu-msg").value||"").trim(),
    num=()=>"91"+String(c.phone||"").replace(/\D/g,"").slice(-10);
   dg.querySelectorAll("[data-a]").forEach(b=>b.onclick=async()=>{const a=b.dataset.a;
    if(a=="copy"){try{await navigator.clipboard.writeText(text());toast("Message copied")}catch(e){await ask("Copy this message:",{input:text(),ok:"Done",danger:0})}return}
-   if(a=="followup_whatsapp"||a=="followup_email"){const t=text();if(!t)return toast("Write a message first");
+   if(a=="followup_whatsapp"){const t=text();if(!t)return toast("Write a message first");
     /* open the chat/mail app first (must happen directly in the click), then record it */
-    if(a=="followup_whatsapp")window.open("https://wa.me/"+num()+"?text="+encodeURIComponent(t),"_blank","noopener");
-    else window.location.href="mailto:"+encodeURIComponent(c.email)+"?subject="+encodeURIComponent(fill(st.email_subject||"Your cart at theoneanother"))+"&body="+encodeURIComponent(t);
+    window.open("https://wa.me/"+num()+"?text="+encodeURIComponent(t),"_blank","noopener");
     try{await call("rec_admin_action",{ck:id,act:a});toast("Follow-up recorded");detail(id)}catch(e){toast(e.message)}return}
    if(ASK[a]&&!await ask(ASK[a],{ok:"Yes",danger:a=="dnc"||a=="cancel"?1:0}))return;
    b.disabled=true;
