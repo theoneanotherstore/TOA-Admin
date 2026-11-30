@@ -17,9 +17,9 @@ ${P.map(p=>`<label class="row" style="gap:8px" data-n="${esc(p.name.toLowerCase(
 
  function video(){
   const v=R.video||{},u=v.media_path?esc(imgUrl(v.media_path)):"",isV=v.media_type=="video";
-  return`<div class="pan"><h3 style="margin-bottom:6px">Home video</h3><p class="mut" style="margin-bottom:10px">Shown on the shop home page after Fan favourites. Upload a video (MP4 or WebM works best), or a GIF or photo. Nothing is shown until you upload one.</p>
+  return`<div class="pan"><h3 style="margin-bottom:6px">Home video</h3><p class="mut" style="margin-bottom:10px">Shown on the shop home page after Fan favourites, as a full-width banner like the top of the home page (plays automatically, muted, on a loop). Upload a video (MP4 or WebM works best), or a GIF or photo. Nothing is shown until you upload one.</p>
 ${u?(isV?`<video src="${u}" controls muted playsinline style="max-width:360px;width:100%;border-radius:10px;margin-bottom:10px"></video>`:`<img src="${u}" alt="" style="max-width:360px;width:100%;border-radius:10px;margin-bottom:10px">`):'<p class="mut" style="margin-bottom:10px">No video uploaded yet.</p>'}
-<form class="row" id="hs-vf"><input type="file" id="hs-file" accept="video/*,image/*,.gif" style="max-width:260px"><input id="hs-cap" placeholder="Heading above the video (optional)" maxlength="80" value="${esc(v.caption||"")}" style="max-width:280px"><button class="pri">${u?"Replace / save":"Upload"}</button>${u?'<button type="button" class="dng" id="hs-rm">Remove video</button>':""}</form></div>`}
+<form class="row" id="hs-vf"><input type="file" id="hs-file" accept="video/*,image/*,.gif" style="max-width:260px"><input id="hs-cap" placeholder="Short description (not shown on the page)" maxlength="80" value="${esc(v.caption||"")}" style="max-width:280px"><button class="pri">${u?"Replace / save":"Upload"}</button>${u?'<button type="button" class="dng" id="hs-rm">Remove video</button>':""}</form></div>`}
 
  function draw(m){
   m.innerHTML=hdr("Home Sections")+`<p class="mut" style="margin-bottom:12px">Control the sections between the top banner and the product list on the shop home page.</p>`+SEC.map(s=>picker(...s)).join("")+video();
