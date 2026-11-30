@@ -263,11 +263,43 @@ function slip(o){const w=window.open("","_blank");if(!w)return toast("Please all
 <table><tr><th>Item</th><th>Qty</th><th>Print note</th></tr>${o.order_items.map(i=>`<tr><td>${esc(ln(i.product_name,i.variant_name))}</td><td>${i.qty}</td><td>${esc(i.note||"")}</td></tr>`).join("")}</table>
 ${o.note?`<p><b>Order note:</b> ${esc(o.note)}</p>`:""}${o.tracking?`<p><b>Courier:</b> ${esc(o.courier||"")} <b>Tracking:</b> ${esc(o.tracking)}</p>`:""}<p><small>Printed ${esc(fdt(Date.now()))}</small></p>`;
  w.document.write(h);w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(e){}},300)}
-function invoice(o){const w=window.open("","_blank");if(!w)return toast("Please allow pop-ups to print");const rec=o.paid&&o.status!="cancelled"?o.total:0;
- w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(o.number)}</title><style>body{font:14px Arial,sans-serif;margin:28px;color:#000;max-width:720px}h2{margin:0}.r{text-align:right}table{width:100%;border-collapse:collapse;margin:14px 0}th{background:#ddd;padding:8px;text-align:left}td{padding:6px 8px}.tot td{border-top:1px solid #000}small{color:#444}</style>
-<div style="display:flex;justify-content:space-between"><div><h2>${esc(ST.shop_name||"theoneanother")}</h2><small>${esc(ST.shop_addr||"")}<br>Mobile: ${esc(ST.shop_phone||"")}</small></div><div class="r"><b>BILL OF SUPPLY</b><br>Invoice No.: ${esc(o.number)}<br>Date: ${new Date(o.ts).toLocaleDateString("en-IN")}</div></div>
-<p><b>BILL TO</b><br>${esc(o.customer_name)}<br>Mobile: ${esc(o.phone)}<br><small style="white-space:pre-line">${esc(o.address)}</small></p>
-<table><tr><th>S.NO.</th><th>ITEMS</th><th class="r">QTY.</th><th class="r">RATE</th><th class="r">AMOUNT</th></tr>${o.order_items.map((i,k)=>`<tr><td>${k+1}</td><td>${esc(ln(i.product_name,i.variant_name))}</td><td class="r">${i.qty} PCS</td><td class="r">${i.price}</td><td class="r">${i.price*i.qty}</td></tr>`).join("")}${o.coupon_code?`<tr><td></td><td>Discount (${esc(o.coupon_code)})</td><td></td><td></td><td class="r">- ₹ ${o.discount_amount}</td></tr>`:""}<tr class="tot"><td></td><td><b>Total Amount</b></td><td></td><td></td><td class="r"><b>₹ ${o.total}</b></td></tr><tr><td></td><td>Received Amount</td><td></td><td></td><td class="r">₹ ${rec}</td></tr><tr><td></td><td><b>Balance</b></td><td></td><td></td><td class="r"><b>₹ ${o.status=="cancelled"?0:o.total-rec}</b></td></tr></table><script>setTimeout(function(){print()},300)<\/script>`);w.document.close()}
+function invoice(o){const w=window.open("",'_blank');if(!w)return toast("Please allow pop-ups to print");const rec=o.paid&&o.status!="cancelled"?o.total:0,bal=o.status=="cancelled"?0:o.total-rec,sub=o.order_items.reduce((x,i)=>x+i.price*i.qty,0);
+ /* 2-inch (58mm) thermal receipt. Change --w if your printer's printable width differs (48mm is typical for 58mm paper, 44mm for 50.8mm/2in paper). */
+ w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(o.number)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+@page{margin:0}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff}
+body{--w:48mm;width:var(--w);margin:0 auto;padding:3mm 0 10mm;font:11px/1.35 "Courier New",Courier,monospace;color:#000;-webkit-print-color-adjust:exact}
+.c{text-align:center}.b{font-weight:bold}.s{font-size:10px}
+.shop{font-size:15px;font-weight:bold;line-height:1.2;margin-bottom:2px}
+.hr{border-top:1px dashed #000;margin:5px 0}
+.row{display:flex;justify-content:space-between;gap:6px}
+.row>span:last-child{text-align:right;white-space:nowrap}
+.it{margin:4px 0}.it .nm{word-break:break-word}
+.big{font-size:14px;font-weight:bold}
+.pre{white-space:pre-line;word-break:break-word}
+@media screen{body{margin:10px auto;border:1px dashed #999;padding:3mm 2mm 10mm}}
+</style>
+<div class="c"><div class="shop">${esc(ST.shop_name||"theoneanother")}</div>${ST.shop_addr?`<div class="s pre">${esc(ST.shop_addr)}</div>`:""}${ST.shop_phone?`<div class="s">Mobile: ${esc(ST.shop_phone)}</div>`:""}</div>
+<div class="hr"></div>
+<div class="c b">BILL OF SUPPLY</div>
+<div class="row s"><span>Inv: ${esc(o.number)}</span><span>${new Date(o.ts).toLocaleDateString("en-IN")}</span></div>
+<div class="hr"></div>
+<div class="s b">BILL TO</div>
+<div>${esc(o.customer_name)}</div>
+<div class="s">Mobile: ${esc(o.phone)}</div>
+${o.address?`<div class="s pre">${esc(o.address)}</div>`:""}
+<div class="hr"></div>
+<div class="row b s"><span>ITEM</span><span>AMOUNT</span></div>
+${o.order_items.map((i,k)=>`<div class="it"><div class="nm">${k+1}. ${esc(ln(i.product_name,i.variant_name))}</div><div class="row s"><span>${i.qty} PCS x ${i.price}</span><span>${i.price*i.qty}</span></div></div>`).join("")}
+<div class="hr"></div>
+${o.coupon_code?`<div class="row"><span>Subtotal</span><span>${sub}</span></div><div class="row"><span>Discount (${esc(o.coupon_code)})</span><span>- ${o.discount_amount}</span></div>`:""}
+<div class="row big"><span>TOTAL</span><span>₹ ${o.total}</span></div>
+<div class="row"><span>Received</span><span>₹ ${rec}</span></div>
+<div class="row b"><span>Balance</span><span>₹ ${bal}</span></div>
+<div class="hr"></div>
+<div class="c s">Thank you! Visit again.</div>
+<script>(function(){var h=Math.ceil(document.body.scrollHeight*25.4/96)+4,s=document.createElement("style");s.textContent="@page{size:58mm "+h+"mm;margin:0}";document.head.appendChild(s);setTimeout(function(){print()},300)})()<\/script>`);w.document.close()}
 async function openO(num,keep){const o=O.find(x=>x.number==num);if(!o)return;const dg=$("dg"),sc=keep?dg.scrollTop:0,own=me.role=="owner";
  const files=o.order_items.map(i=>i.photos||[]),all=files.flat(),U={},D={};
  if(all.length){const[r,r2]=await Promise.all([sb.storage.from("order-photos").createSignedUrls(all,3600),sb.storage.from("order-photos").createSignedUrls(all,3600,{download:true}).catch(()=>({}))]);if(r.data)r.data.forEach(x=>{if(x.signedUrl)U[x.path]=x.signedUrl});if(r2&&r2.data)r2.data.forEach(x=>{if(x.signedUrl)D[x.path]=x.signedUrl})}
