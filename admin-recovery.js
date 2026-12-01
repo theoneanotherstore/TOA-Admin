@@ -94,7 +94,7 @@
   b.innerHTML=`<form class="f" id="rc-sf">
   ${num("abandon_minutes","Count a checkout as abandoned after this many idle minutes",5,1440)}${num("min_cart_value","Minimum cart value to list (₹)",0,1000000)}${num("expiry_hours","Stop following up and expire the cart link after (hours)",1,720)}${num("retention_days","Delete tracking data after (days)",30,730)}
   ${txt("email_subject","Email subject (used when you follow up by email)")}<label class="mut" for="s-followup_message">Saved follow-up message (sent by WhatsApp or email). Placeholders: {{customer_name}} {{product_summary}} {{quantity}} {{cart_total}} {{secure_checkout_link}}</label><textarea id="s-followup_message" rows="9" maxlength="4000">${esc(s.followup_message)}</textarea>
-  <p class="mut">Nothing is sent automatically. When you press Follow up on a customer, this message opens in WhatsApp or your mail app with their cart details filled in, and you press send.</p>
+  <p class="mut">Customers who ticked the WhatsApp reminder box get one automatic approved-template reminder 6 hours 30 minutes after their last activity (set by the cart-recovery function, not by the idle-minutes box above). This saved message is only used for the manual Follow up button, which opens WhatsApp or your mail app so you press send.</p>
   <button class="pri" style="padding:10px">Save settings</button></form>`;
   $("rc-sf").onsubmit=async e=>{e.preventDefault();const p={};
    for(const k in s){const el=$("s-"+k);if(el)p[k]=el.type=="checkbox"?el.checked:el.type=="number"?Number(el.value):el.value.trim()}
