@@ -438,7 +438,7 @@ function catsDlg(){const dg=$("dg"),own=me.role=="owner";
  draw();if(!dg.open)dg.showModal()}
 /* Defaults for a new item, chosen by product type. Stickers and polaroids have no sizes. */
 const PRESET=(t,c)=>{const R=(n,pr,pp,st,mq)=>({id:"new",name:n,code:"",price:pr,print_price:pp,stock:st,min_qty:mq||1});
- if(t=="poster")return[R("A3",249,50,50),R("A4",199,50,50),R("A5",149,50,50)];
+ if(t=="poster")return[R("A3",149,50,50),R("A4",99,50,50),R("A5",79,50,50)];
  if(t=="sticker")return[c?R(NOSZ,29,10,50,10):R(NOSZ,19,10,50)];
  if(t=="polaroid")return[c?R(NOSZ,69,20,50,5):R(NOSZ,49,20,50)];
  if(t=="uno")return[c?R(NOSZ,999,0,50):R(NOSZ,699,0,50)];
