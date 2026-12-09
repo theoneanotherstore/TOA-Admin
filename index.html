@@ -37,6 +37,7 @@ h3{font-size:16px;margin:18px 0 8px}
 .tag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .tag-card img,.tag-card video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#f1f5f9}
 .tag-card{border:1px solid var(--ln);border-radius:12px;padding:10px;background:#fff}
+.tag-card.go{cursor:pointer;transition:box-shadow .15s,transform .15s}.tag-card.go:hover,.tag-card.go:focus-visible{box-shadow:0 4px 14px rgba(0,0,0,.12);transform:translateY(-2px);outline:none}
 .avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;vertical-align:middle}
 .two2>.pan,.pan.tbl,.w{min-width:0}
 .dash-content{display:flex;flex-direction:column;gap:16px;width:100%;min-width:0}
@@ -590,10 +591,12 @@ async function tags(m){if(me.role!="owner"){m.innerHTML=hdr("Hashtags")+'<p clas
 <div class="row" style="margin-bottom:16px"><input id="tagsearch" type="search" placeholder="Search #tag or *symbol" value="${esc(tagQuery)}" style="max-width:320px"></div>
 <div id="tagresults"></div><div class="pan tbl w" style="margin-top:16px"><table><tr><th>Product</th><th>Category</th><th>Hashtags</th><th></th></tr>${P.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc((CT.find(c=>c.id==p.category_id)||{}).name||"–")}</td><td><input data-tag-id="${p.id}" value="${esc((map[p.id]||[]).join(", "))}" placeholder="#mugs, *gifts"></td><td><button class="sm" data-save-tag="${p.id}">Save</button></td></tr>`).join("")||'<tr><td colspan="4" class="mut">No products found.</td></tr>'}</table></div>`;
  const render=()=>{const q=norm(tagQuery.replace(/^[#*]+\s*/,""));const found=P.filter(p=>!q||tagsFor(p).some(t=>norm(t).includes(q)));
- $("tagresults").innerHTML=q?`<div class="ph2">Products for "${esc(tagQuery)}"</div><div class="tag-grid">${found.map(p=>`<div class="tag-card">${p.image?`<img src="${esc(imgUrl(p.image))}" alt="${esc(p.name)}">`:""}<b>${esc(p.name)}</b><p class="mut">${esc((map[p.id]||[]).map(x=>x[0]=="#"||x[0]=="*"?x:"#"+x).join(" "))}</p></div>`).join("")||'<p class="mut">No products are assigned to this hashtag.</p>'}</div>`:""};
+ $("tagresults").innerHTML=q?`<div class="ph2">Products for "${esc(tagQuery)}"</div><div class="tag-grid">${found.map(p=>`<div class="tag-card go" role="button" tabindex="0" data-open-p="${p.id}" title="Open ${esc(p.name)}">${p.image?`<img src="${esc(imgUrl(p.image))}" alt="${esc(p.name)}">`:""}<b>${esc(p.name)}</b><p class="mut">${esc((map[p.id]||[]).map(x=>x[0]=="#"||x[0]=="*"?x:"#"+x).join(" "))}</p></div>`).join("")||'<p class="mut">No products are assigned to this hashtag.</p>'}</div>`:""};
  render();
  $("tagsearch").oninput=e=>{tagQuery=e.target.value;render()};
- m.onclick=async e=>{const id=e.target.dataset.saveTag;if(!id)return;const input=m.querySelector(`[data-tag-id="${id}"]`);const arr=input.value.split(",").map(x=>x.trim()).filter(Boolean).map(x=>x[0]=="#"||x[0]=="*"?x:"#"+x);map[Number(id)]=arr;
+ const openP=id=>{const p=P.find(x=>x.id==id);if(!p)return;const v=p.variants&&p.variants[0];if(!v)return editP(p.id);selV=v.id;itab="d";iq="";icat="all";ilow=false;go("items")};
+ m.onkeydown=e=>{if(e.key!="Enter"&&e.key!=" ")return;const c=e.target.closest&&e.target.closest("[data-open-p]");if(c&&e.target==c){e.preventDefault();openP(+c.dataset.openP)}};
+ m.onclick=async e=>{const oc=e.target.closest("[data-open-p]");if(oc)return openP(+oc.dataset.openP);const id=e.target.dataset.saveTag;if(!id)return;const input=m.querySelector(`[data-tag-id="${id}"]`);const arr=input.value.split(",").map(x=>x.trim()).filter(Boolean).map(x=>x[0]=="#"||x[0]=="*"?x:"#"+x);map[Number(id)]=arr;
   try{await wr(sb.from("settings").upsert({key:"hashtags",value:JSON.stringify(map)}).select("key"));ST.hashtags=JSON.stringify(map);toast("Hashtags saved");tags(m)}catch(er){toast(er.message)}}}
 /* ---------- activity (owner) ---------- */
 const AL={order_created:"Order placed",payment_verified:"Payment verified",payment_unverified:"Payment un-verified",status_changed:"Status changed",order_cancelled:"Order cancelled",refund_marked:"Refund recorded",refund_unmarked:"Refund unmarked",tracking_updated:"Tracking updated",customer_edited:"Customer details edited",order_deleted:"Order deleted",photos_cleared:"Photos deleted",stock_changed:"Stock changed",price_changed:"Price changed",variant_deleted:"Variant deleted",product_added:"Product added",product_deleted:"Product deleted",product_hidden:"Product hidden",product_shown:"Product shown",product_renamed:"Product renamed",setting_changed:"Setting changed"};
