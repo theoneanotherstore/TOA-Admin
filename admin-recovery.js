@@ -13,9 +13,34 @@
  const opts=(id,label,list,v)=>`<select id="${id}" style="width:auto" aria-label="${label}"><option value="">${label}: all</option>${list.map(x=>`<option value="${x[0]}" ${v==x[0]?"selected":""}>${x[1]}</option>`).join("")}</select>`;
  const MS=["none","pending","sent","delivered","read","failed","bounced","skipped","cancelled"].map(x=>[x,x]);
 
+ const num91=p=>"91"+String(p||"").replace(/\D/g,"").slice(-10);
+ /* Fills the saved follow-up draft with this customer's details. Falls back to a plain default if no draft is saved. */
+ const mk=(c,token,st)=>{const items=c.items||[],
+   vars={customer_name:(c.name||"there").split(" ")[0],product_summary:items.map(i=>i.name+(i.variant&&i.variant!="Each"?" ("+i.variant+")":"")+" × "+i.qty).join(", ")||"your items",quantity:String(items.reduce((a,i)=>a+(i.qty||0),0)),cart_total:"₹"+Number(c.total||0).toLocaleString("en-IN"),secure_checkout_link:SHOP+"/#r="+(token||"")},
+   draft=(st&&st.followup_message)||"Hi {{customer_name}}, you left {{product_summary}} ({{cart_total}}) in your cart at theoneanother. Complete your order here: {{secure_checkout_link}}";
+  return String(draft).replace(/\{\{(\w+)\}\}/g,(_,k)=>vars[k]??"")};
+
+ /* One click from the list: opens WhatsApp on the admin's own phone/app with the saved draft ready to send */
+ async function quickWA(id,b){
+  const w=window.open("about:blank","_blank");/* must open inside the click, before any await, or pop-up blockers stop it */
+  if(!w)return toast("Please allow pop-ups so WhatsApp can open");
+  b.disabled=true;let opened=false;
+  try{
+   const [d,st]=await Promise.all([call("rec_admin_detail",{ck:id}),call("rec_admin_settings",{})]);
+   const c=d&&d.checkout;if(!c)throw new Error("Checkout not found");
+   if(!c.phone)throw new Error("This customer has no phone number");
+   if(d.optouts.some(o=>o.channel=="whatsapp"))throw new Error("This customer opted out of WhatsApp reminders");
+   if(c.payment_status=="paid"||!["active","abandoned"].includes(c.status))throw new Error("This checkout is already closed");
+   w.location.href="https://wa.me/"+num91(c.phone)+"?text="+encodeURIComponent(mk(c,d.token,st));opened=true;
+   await call("rec_admin_action",{ck:id,act:"followup_whatsapp"});
+   toast("WhatsApp opened with the draft. Press send there.");load()}
+  catch(e){if(!opened)w.close();toast(e.message)}
+  finally{b.disabled=false}}
+
  window.recov=function(m){
   m.innerHTML=`${hdr("Cart Recovery Manager",'<button class="sm" id="rc-re">Refresh</button>')}<div class="tabs"><button class="tab ${tab=="list"?"on":""}" data-t="list">Abandoned checkouts</button><button class="tab ${tab=="set"?"on":""}" data-t="set">Message &amp; settings</button></div><div id="rc-body"></div>`;
   m.onclick=e=>{const t=e.target.closest("[data-t]");if(t){tab=t.dataset.t;window.recov(m);return}if(e.target.id=="rc-re"){window.recov(m);return}
+   const wb=e.target.closest("[data-wa]");if(wb){if(!wb.disabled)quickWA(wb.dataset.wa,wb);return}
    const row=e.target.closest("tr[data-ck]");if(row)return detail(row.dataset.ck);
    const pg=e.target.closest("[data-pg]");if(pg){F.page+=+pg.dataset.pg;load()}};
   tab=="list"?list():settings()};
@@ -27,6 +52,7 @@
   ${opts("f-stage","Stage",Object.entries(STAGES),F.stage)}${opts("f-recovery","Recovery",["pending","recovered","completed","expired","opted_out","cancelled"].map(x=>[x,x.replace("_"," ")]),F.recovery)}
   ${opts("f-email","Email",[["none","not sent"],["sent","followed up"]],F.email)}${opts("f-whatsapp","WhatsApp",[["none","not sent"],["sent","followed up"]],F.whatsapp)}
   <input id="f-min" type="number" min="0" placeholder="Min ₹" value="${F.min}" style="width:100px"><input id="f-max" type="number" min="0" placeholder="Max ₹" value="${F.max}" style="width:100px"></div>
+  <div class="pan" style="margin:0 0 14px"><b>WhatsApp follow-ups</b><p class="mut" style="margin-top:4px"><b>Manual:</b> press the green <b>WhatsApp</b> button on any row. WhatsApp opens with your saved follow-up message already filled in for that customer, and you press send. <b>Automatic:</b> customers who ticked the WhatsApp reminder box get one approved-template reminder 6 hours 30 minutes after their last activity; its result shows in the WhatsApp column. Edit the manual message under <i>Message &amp; settings</i>.</p></div>
   <div id="rc-tbl"></div>`;
   const on=e=>{const k=(e.target.id||"").slice(2);if(!(k in F))return;F[k]=e.target.value;F.page=0;clearTimeout(timer);timer=setTimeout(load,300)};
   $("rc-body").oninput=on;
@@ -39,7 +65,7 @@
   const k=d.kpi,rate=k.abandoned?(k.recovered/k.abandoned*100).toFixed(1)+"%":"–";
   $("rc-kpi").innerHTML=[["Abandoned checkouts",k.abandoned],["Waiting for follow-up",k.pending],["Email follow-ups",k.emails],["WhatsApp follow-ups",k.whatsapps],["Recovered orders",k.recovered],["Recovery rate",rate],["Recovered revenue",inr(k.revenue)]].map(x=>`<div class="stat"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
   const pages=Math.max(1,Math.ceil(d.count/25));
-  $("rc-tbl").innerHTML=d.rows.length?`<div class="pan tbl w"><table><tr>${["Customer","Email","Phone","Products","Cart value","Stage","Last activity","Abandoned","Emailed","WhatsApp","Recovery"].map(h=>`<th>${h}</th>`).join("")}</tr>${d.rows.map(r=>`<tr class="cl" data-ck="${r.id}" tabindex="0"><td>${esc(r.name||"–")}</td><td>${esc(r.email||"–")}</td><td>${esc(r.phone||"–")}</td><td style="white-space:normal;min-width:200px">${prods(r.items)}</td><td>${inr(r.total)}</td><td>${STAGES[r.stage]||esc(r.stage)}${r.payment_status=="failed"?' <span class="bd bad">payment failed</span>':""}</td><td>${fdt(r.last_activity_at)}</td><td>${r.abandoned?fdt(r.abandoned):"–"}</td><td>${bd(r.email_status)}</td><td>${bd(r.whatsapp_status)}</td><td>${bd(r.recovery)}</td></tr>`).join("")}</table></div>
+  $("rc-tbl").innerHTML=d.rows.length?`<div class="pan tbl w"><table><tr>${["Customer","Email","Phone","Products","Cart value","Stage","Last activity","Abandoned","Emailed","WhatsApp","Recovery","Follow up"].map(h=>`<th>${h}</th>`).join("")}</tr>${d.rows.map(r=>`<tr class="cl" data-ck="${r.id}" tabindex="0"><td>${esc(r.name||"–")}</td><td>${esc(r.email||"–")}</td><td>${esc(r.phone||"–")}</td><td style="white-space:normal;min-width:200px">${prods(r.items)}</td><td>${inr(r.total)}</td><td>${STAGES[r.stage]||esc(r.stage)}${r.payment_status=="failed"?' <span class="bd bad">payment failed</span>':""}</td><td>${fdt(r.last_activity_at)}</td><td>${r.abandoned?fdt(r.abandoned):"–"}</td><td>${bd(r.email_status)}</td><td>${bd(r.whatsapp_status)}</td><td>${bd(r.recovery)}</td><td style="white-space:nowrap"><button class="pri sm" data-wa="${r.id}" ${r.phone&&r.recovery=="pending"?"":"disabled"} title="${r.phone?"Open WhatsApp with your saved follow-up message":"No phone number"}">WhatsApp</button></td></tr>`).join("")}</table></div>
    <div class="row" style="margin-top:12px"><button class="sm" data-pg="-1" ${F.page?"":"disabled"}>Previous</button><span class="mut">Page ${F.page+1} of ${pages} · ${d.count} checkouts</span><button class="sm" data-pg="1" ${F.page+1<pages?"":"disabled"}>Next</button></div>`
    :'<div class="pan"><p class="mut">No abandoned checkouts match. New ones appear after a customer leaves checkout for the waiting period.</p></div>';
   $("rc-tbl").onkeydown=e=>{const r=e.target.closest("tr[data-ck]");if(r&&e.key=="Enter")detail(r.dataset.ck)}}
@@ -55,10 +81,7 @@
   const history=ch=>{const l=d.messages.filter(x=>x.channel==ch),j=d.jobs.filter(x=>x.channel==ch);
    return`<h3>${ch=="email"?"Email":"WhatsApp"} history</h3>${j.map(x=>`<p>${bd(x.status)} ${x.manual?"Manual":"Scheduled"} for ${fdt(x.due_at)}${x.attempts?" · "+x.attempts+" attempt(s)":""}${x.note?` <span class="mut">${esc(x.note)}</span>`:""}</p>`).join("")}${l.map(x=>`<p>${bd(x.status)} ${x.direction=="in"?"Reply received":"Message"} ${fdt(x.at)}${x.clicked_at?" · link opened":""}${x.detail?` <span class="mut">${esc(x.detail)}</span>`:""}${x.provider_id?`<br><span class="mut" style="word-break:break-all">ID ${esc(x.provider_id)}</span>`:""}</p>`).join("")||(j.length?"":'<p class="mut">Nothing yet.</p>')}`};
   let st={};try{st=await call("rec_admin_settings",{})}catch(e){}
-  const link=SHOP+"/#r="+(d.token||""),
-   vars={customer_name:(c.name||"there").split(" ")[0],product_summary:(c.items||[]).map(i=>i.name+(i.variant&&i.variant!="Each"?" ("+i.variant+")":"")+" × "+i.qty).join(", ")||"your items",quantity:String((c.items||[]).reduce((a,i)=>a+(i.qty||0),0)),cart_total:"₹"+Number(c.total||0).toLocaleString("en-IN"),secure_checkout_link:link},
-   fill=t=>String(t||"").replace(/\{\{(\w+)\}\}/g,(_,k)=>vars[k]??""),
-   msg=fill(st.followup_message);
+  const link=SHOP+"/#r="+(d.token||""),msg=mk(c,d.token,st);
   dg.innerHTML=`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(c.name||"Unnamed customer")} ${bd(c.status=="abandoned"||c.status=="active"?"pending":c.status)}</h3><button class="sm" id="x">Close</button></div>
   <div class="kv" style="margin-top:12px"><div><span>Email</span><b>${esc(c.email||"–")}</b></div><div><span>Phone</span><b>${esc(c.phone||"–")}</b></div><div><span>Stage</span><b>${STAGES[c.stage]||esc(c.stage)}</b></div><div><span>Address completed</span><b>${c.address_completed?"Yes":"No"}</b></div><div><span>Payment</span><b>${esc(c.payment_status)}${c.order_number?" · "+esc(c.order_number):""}</b></div><div><span>Abandoned</span><b>${c.abandoned_at?fdt(c.abandoned_at):"–"}</b></div></div>
   <h3>Cart</h3>${(c.items||[]).map(i=>`<p>${esc(i.name)} (${esc(i.variant)}) × ${i.qty} · ${inr(i.price*i.qty)}</p>`).join("")||'<p class="mut">Empty</p>'}<p><b>Total ${inr(c.total)}</b></p>
