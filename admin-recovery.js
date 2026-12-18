@@ -30,7 +30,7 @@
    const c=d&&d.checkout;if(!c)throw new Error("Checkout not found");
    if(!c.phone)throw new Error("This customer has no phone number");
    if(d.optouts.some(o=>o.channel=="whatsapp"))throw new Error("This customer opted out of WhatsApp reminders");
-   if(c.payment_status=="paid"||!["active","abandoned"].includes(c.status))throw new Error("This checkout is already closed");
+   if(c.payment_status=="paid"||["recovered","completed","opted_out"].includes(c.status))throw new Error("This checkout is already closed");
    w.location.href="https://wa.me/"+num91(c.phone)+"?text="+encodeURIComponent(mk(c,d.token,st));opened=true;
    await call("rec_admin_action",{ck:id,act:"followup_whatsapp"});
    toast("WhatsApp opened with the draft. Press send there.");load()}
@@ -65,7 +65,7 @@
   const k=d.kpi,rate=k.abandoned?(k.recovered/k.abandoned*100).toFixed(1)+"%":"–";
   $("rc-kpi").innerHTML=[["Abandoned checkouts",k.abandoned],["Waiting for follow-up",k.pending],["Email follow-ups",k.emails],["WhatsApp follow-ups",k.whatsapps],["Recovered orders",k.recovered],["Recovery rate",rate],["Recovered revenue",inr(k.revenue)]].map(x=>`<div class="stat"><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
   const pages=Math.max(1,Math.ceil(d.count/25));
-  $("rc-tbl").innerHTML=d.rows.length?`<div class="pan tbl w"><table><tr>${["Customer","Email","Phone","Products","Cart value","Stage","Last activity","Abandoned","Emailed","WhatsApp","Recovery","Follow up"].map(h=>`<th>${h}</th>`).join("")}</tr>${d.rows.map(r=>`<tr class="cl" data-ck="${r.id}" tabindex="0"><td>${esc(r.name||"–")}</td><td>${esc(r.email||"–")}</td><td>${esc(r.phone||"–")}</td><td style="white-space:normal;min-width:200px">${prods(r.items)}</td><td>${inr(r.total)}</td><td>${STAGES[r.stage]||esc(r.stage)}${r.payment_status=="failed"?' <span class="bd bad">payment failed</span>':""}</td><td>${fdt(r.last_activity_at)}</td><td>${r.abandoned?fdt(r.abandoned):"–"}</td><td>${bd(r.email_status)}</td><td>${bd(r.whatsapp_status)}</td><td>${bd(r.recovery)}</td><td style="white-space:nowrap"><button class="pri sm" data-wa="${r.id}" ${r.phone&&r.recovery=="pending"?"":"disabled"} title="${r.phone?"Open WhatsApp with your saved follow-up message":"No phone number"}">WhatsApp</button></td></tr>`).join("")}</table></div>
+  $("rc-tbl").innerHTML=d.rows.length?`<div class="pan tbl w"><table><tr>${["Follow up","Customer","Email","Phone","Products","Cart value","Stage","Last activity","Abandoned","Emailed","WhatsApp","Recovery"].map(h=>`<th>${h}</th>`).join("")}</tr>${d.rows.map(r=>`<tr class="cl" data-ck="${r.id}" tabindex="0"><td style="white-space:nowrap"><button class="pri sm" data-wa="${r.id}" ${r.phone&&!["recovered","completed","opted_out"].includes(r.recovery)?"":"disabled"} title="${r.phone?"Open WhatsApp with your saved follow-up message":"No phone number"}">WhatsApp</button></td><td>${esc(r.name||"–")}</td><td>${esc(r.email||"–")}</td><td>${esc(r.phone||"–")}</td><td style="white-space:normal;min-width:200px">${prods(r.items)}</td><td>${inr(r.total)}</td><td>${STAGES[r.stage]||esc(r.stage)}${r.payment_status=="failed"?' <span class="bd bad">payment failed</span>':""}</td><td>${fdt(r.last_activity_at)}</td><td>${r.abandoned?fdt(r.abandoned):"–"}</td><td>${bd(r.email_status)}</td><td>${bd(r.whatsapp_status)}</td><td>${bd(r.recovery)}</td></tr>`).join("")}</table></div>
    <div class="row" style="margin-top:12px"><button class="sm" data-pg="-1" ${F.page?"":"disabled"}>Previous</button><span class="mut">Page ${F.page+1} of ${pages} · ${d.count} checkouts</span><button class="sm" data-pg="1" ${F.page+1<pages?"":"disabled"}>Next</button></div>`
    :'<div class="pan"><p class="mut">No abandoned checkouts match. New ones appear after a customer leaves checkout for the waiting period.</p></div>';
   $("rc-tbl").onkeydown=e=>{const r=e.target.closest("tr[data-ck]");if(r&&e.key=="Enter")detail(r.dataset.ck)}}
@@ -75,7 +75,7 @@
   try{d=await call("rec_admin_detail",{ck:id})}catch(e){return toast(e.message)}
   if(!d)return toast("Checkout not found");
   const c=d.checkout,open=["active","abandoned"].includes(c.status)&&c.payment_status!="paid",out=ch=>d.optouts.some(o=>o.channel==ch);
-  const can=ch=>open&&(ch=="email"?c.email:c.phone)&&!out(ch);
+  const can=ch=>c.payment_status!="paid"&&!["recovered","completed","opted_out"].includes(c.status)&&(ch=="email"?c.email:c.phone)&&!out(ch);
   const consent=(on,at,ch)=>out(ch)?"opted out":on?"yes, "+fdt(at):"no";
   const attempts=d.events.filter(e=>e.type.startsWith("payment_"));
   const history=ch=>{const l=d.messages.filter(x=>x.channel==ch),j=d.jobs.filter(x=>x.channel==ch);
